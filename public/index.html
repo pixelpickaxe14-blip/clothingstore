@@ -19,14 +19,14 @@ function draw() {
   localStorage.cart = JSON.stringify(cart);
   const picked = products.filter(p => cart[p.id]);
   $('#cartBtn').textContent = `Cart (${picked.reduce((s, p) => s + cart[p.id], 0)})`;
-  $('#lines').innerHTML = picked.map(p => `<p>${esc(p.name)} × ${cart[p.id]} = ${rs(p.price * cart[p.id])} <button onclick="delete cart[${p.id}];draw()">Remove</button></p>`).join('') || '<p>Your cart is empty. Add something from the shop.</p>';
+  $('#lines').innerHTML = picked.map(p => `<p>${esc(p.name)} × ${cart[p.id]} = ${rs(p.price * cart[p.id])} <button onclick="delete cart['${p.id}'];draw()">Remove</button></p>`).join('') || '<p>Your cart is empty. Add something from the shop.</p>';
 }
 const cats = ['New arrivals', 'Unstitched', 'Ready to wear', 'Outerwear', 'Formal', 'Shawl'];
 $('#nav').innerHTML = ['All', ...cats].map(c => `<button data-c="${c}">${c}</button>`).join('');
 function show(c) {
   const list = c === 'All' || c === 'New arrivals' ? products : products.filter(p => p.category === c);
   $('#shop').textContent = c === 'All' ? 'New arrivals' : c;
-  $('#products').innerHTML = list.map(p => `<article class="item">${p.image ? `<img src="${esc(p.image)}" alt="${esc(p.name)}">` : '<div class="ph"></div>'}<h3>${esc(p.name)}</h3><p>${rs(p.price)}</p><button onclick="add(${p.id})">Add to cart</button></article>`).join('') || '<p>Nothing here yet. Check back soon.</p>';
+  $('#products').innerHTML = list.map(p => `<article class="item">${p.image ? `<img src="${esc(p.image)}" alt="${esc(p.name)}">` : '<div class="ph"></div>'}<h3>${esc(p.name)}</h3><p>${rs(p.price)}</p><button onclick="add('${p.id}')">Add to cart</button></article>`).join('') || '<p>Nothing here yet. Check back soon.</p>';
 }
 document.addEventListener('click', e => { const t = e.target.closest('[data-c]'); if (t) { show(t.dataset.c); $('#shop').scrollIntoView({ behavior: 'smooth' }); } });
 function add(id) { cart[id] = Math.min((cart[id] || 0) + 1, 20); draw(); }
@@ -36,18 +36,26 @@ async function load() {
   $('#auth').textContent = me ? 'Log out' : 'Log in or sign up';
   $('#adminLink').hidden = me?.role !== 'admin';
   show('All');
-  $('#tiles').innerHTML = cats.slice(0, 6).map(c => { const p = products.find(x => (c === 'New arrivals' || x.category === c) && x.image);
+  $('#tiles').innerHTML = cats.map(c => { const p = products.find(x => (c === 'New arrivals' || x.category === c) && x.image);
     return `<button class="tile" data-c="${c}">${sections[c] || p ? `<img src="${esc(sections[c] || p.image)}" alt="">` : ''}<b>${c}</b><span>Shop now</span></button>`; }).join('');
   draw();
 }
-$('#auth').onclick = async () => { if (!me) return $('#authBox').showModal(); await api('/api/logout', 'POST'); load(); };
+$('#auth').onclick = async () => {
+  if (!me) return $('#authBox').showModal();
+  await api('/api/logout', 'POST'); localStorage.removeItem('mama_access_token'); me = null; load();
+};
 $('#cartBtn').onclick = () => $('#cartBox').showModal();
-$('#authForm').onsubmit = async e => { e.preventDefault(); await api('/api/' + e.submitter.value, 'POST', fields(e.target)); e.target.reset(); $('#authBox').close(); load(); };
+$('#authForm').onsubmit = async e => {
+  e.preventDefault();
+  const data = await api('/api/' + e.submitter.value, 'POST', fields(e.target));
+  if (data.access_token) localStorage.setItem('mama_access_token', data.access_token);
+  e.target.reset(); $('#authBox').close(); await load();
+};
 $('#orderForm').onsubmit = async e => {
   e.preventDefault();
   if (!me) { $('#cartBox').close(); return $('#authBox').showModal(); }
   const r = await api('/api/orders', 'POST', { ...fields(e.target), items: Object.entries(cart).map(([id, qty]) => ({ id, qty })) });
   cart = {}; draw(); $('#cartBox').close(); alert('Order placed. Total: ' + rs(r.total));
 };
-load();
+load().catch(console.error);
 </script>
