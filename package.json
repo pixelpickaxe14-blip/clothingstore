@@ -1,1 +1,10 @@
-{"name":"clothing-store","private":true,"scripts":{"start":"node server.js"},"engines":{"node":">=24"},"dependencies":{"express":"^5.1.0"}}
+{
+  "name": "mama-dukan",
+  "private": true,
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.57.4",
+    "express": "^5.1.0"
+  }
+}
