@@ -1,0 +1,53 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>mama dukan</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;700&family=Jost:wght@400;500&display=swap" rel="stylesheet"><link rel="stylesheet" href="style.css">
+<div class="bar">Winter collection is here. Cash on delivery available.</div>
+<header class="shop"><div class="side"><span id="who"></span></div><a class="logo" href="/">mama dukan<i>.</i></a><div class="side end"><a href="admin.html" id="adminLink" class="btn" hidden>Admin</a><button id="auth">Log in or sign up</button><button id="cartBtn">Cart (0)</button></div></header>
+<nav id="nav"></nav>
+<section class="hero"><p>Winter</p><h2>Collection</h2><a href="#shop">Shop now</a></section>
+<main><div class="tiles" id="tiles"></div><h2 class="title" id="shop">New arrivals</h2><div class="grid" id="products"></div></main>
+<footer>mama dukan. Pay cash when your order arrives.</footer>
+<dialog id="authBox"><h2>Log in or sign up</h2><form id="authForm">
+<input name="name" placeholder="Name (sign up only)"><input name="email" type="email" placeholder="Email" required><input name="password" type="password" placeholder="Password" required>
+<button value="login">Log in</button><button value="signup">Sign up</button><button type="button" onclick="authBox.close()">Close</button></form></dialog>
+<dialog id="cartBox"><h2>Your cart</h2><div id="lines"></div><form id="orderForm">
+<input name="address" placeholder="Delivery address" required><input name="phone" placeholder="Phone number" required>
+<button>Place order (cash on delivery)</button><button type="button" onclick="cartBox.close()">Close</button></form></dialog>
+<script src="common.js"></script><script>
+let me, products = [], sections = {}, cart = {};
+try { cart = JSON.parse(localStorage.cart || '{}'); } catch {}
+function draw() {
+  localStorage.cart = JSON.stringify(cart);
+  const picked = products.filter(p => cart[p.id]);
+  $('#cartBtn').textContent = `Cart (${picked.reduce((s, p) => s + cart[p.id], 0)})`;
+  $('#lines').innerHTML = picked.map(p => `<p>${esc(p.name)} × ${cart[p.id]} = ${rs(p.price * cart[p.id])} <button onclick="delete cart[${p.id}];draw()">Remove</button></p>`).join('') || '<p>Your cart is empty. Add something from the shop.</p>';
+}
+const cats = ['New arrivals', 'Unstitched', 'Ready to wear', 'Outerwear', 'Formal', 'Shawl'];
+$('#nav').innerHTML = ['All', ...cats].map(c => `<button data-c="${c}">${c}</button>`).join('');
+function show(c) {
+  const list = c === 'All' || c === 'New arrivals' ? products : products.filter(p => p.category === c);
+  $('#shop').textContent = c === 'All' ? 'New arrivals' : c;
+  $('#products').innerHTML = list.map(p => `<article class="item">${p.image ? `<img src="${esc(p.image)}" alt="${esc(p.name)}">` : '<div class="ph"></div>'}<h3>${esc(p.name)}</h3><p>${rs(p.price)}</p><button onclick="add(${p.id})">Add to cart</button></article>`).join('') || '<p>Nothing here yet. Check back soon.</p>';
+}
+document.addEventListener('click', e => { const t = e.target.closest('[data-c]'); if (t) { show(t.dataset.c); $('#shop').scrollIntoView({ behavior: 'smooth' }); } });
+function add(id) { cart[id] = Math.min((cart[id] || 0) + 1, 20); draw(); }
+async function load() {
+  [me, products, sections] = await Promise.all([api('/api/me'), api('/api/products'), api('/api/sections')]);
+  $('#who').textContent = me && me.role !== 'admin' ? me.name : '';
+  $('#auth').textContent = me ? 'Log out' : 'Log in or sign up';
+  $('#adminLink').hidden = me?.role !== 'admin';
+  show('All');
+  $('#tiles').innerHTML = cats.slice(0, 6).map(c => { const p = products.find(x => (c === 'New arrivals' || x.category === c) && x.image);
+    return `<button class="tile" data-c="${c}">${sections[c] || p ? `<img src="${esc(sections[c] || p.image)}" alt="">` : ''}<b>${c}</b><span>Shop now</span></button>`; }).join('');
+  draw();
+}
+$('#auth').onclick = async () => { if (!me) return $('#authBox').showModal(); await api('/api/logout', 'POST'); load(); };
+$('#cartBtn').onclick = () => $('#cartBox').showModal();
+$('#authForm').onsubmit = async e => { e.preventDefault(); await api('/api/' + e.submitter.value, 'POST', fields(e.target)); e.target.reset(); $('#authBox').close(); load(); };
+$('#orderForm').onsubmit = async e => {
+  e.preventDefault();
+  if (!me) { $('#cartBox').close(); return $('#authBox').showModal(); }
+  const r = await api('/api/orders', 'POST', { ...fields(e.target), items: Object.entries(cart).map(([id, qty]) => ({ id, qty })) });
+  cart = {}; draw(); $('#cartBox').close(); alert('Order placed. Total: ' + rs(r.total));
+};
+load();
+</script>
