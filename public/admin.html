@@ -4,33 +4,28 @@
 <main><div class="stats" id="stats"></div>
 <h2>List a new item</h2><form id="add"><input name="name" placeholder="Item name" required><input name="price" type="number" min="1" step="1" placeholder="Price in Rs" required><label>Show in section <select name="category"><option>New arrivals</option><option>Unstitched</option><option>Ready to wear</option><option>Outerwear</option><option>Formal</option><option>Shawl</option></select></label><label>Upload photo <input name="file" type="file" accept="image/jpeg,image/png,image/webp"></label><input name="image" type="url" placeholder="or paste an image link"><button>List item</button></form>
 <h2>Section photos</h2><form id="section"><label>Section <select name="category"><option>New arrivals</option><option>Unstitched</option><option>Ready to wear</option><option>Outerwear</option><option>Formal</option><option>Shawl</option></select></label><label>Upload photo <input name="file" type="file" accept="image/jpeg,image/png,image/webp"></label><input name="image" type="url" placeholder="or paste an image link"><button>Save section photo</button></form>
-<h2>Listed items</h2><div id="items"></div>
-<h2>Customers</h2><div class="scroll"><table id="users"></table></div>
-<h2>Orders</h2><div class="scroll"><table id="orders"></table></div></main>
+<h2>Listed items</h2><div id="items"></div><h2>Customers</h2><div class="scroll"><table id="users"></table></div><h2>Orders</h2><div class="scroll"><table id="orders"></table></div></main>
 <script src="common.js"></script><script>
 async function load() {
   const s = await api('/api/admin/stats'), products = await api('/api/products');
   $('#stats').innerHTML = [['Active now', s.users.filter(u => u.active).length], ['Signed up', s.customers], ['Customers who logged in', s.loggedIn], ['Orders placed', s.orderCount], ['Sales (delivered)', rs(s.sales)]].map(([l, v]) => `<div>${l}<b>${v}</b></div>`).join('');
-  $('#users').innerHTML = '<tr><th>Name</th><th>Email</th><th>Times logged in</th><th>Last login</th><th>Status</th></tr>' + s.users.map(u => `<tr><td>${esc(u.name)}</td><td>${esc(u.email)}</td><td>${u.logins}</td><td>${u.lastLogin ? new Date(u.lastLogin.replace(' ', 'T') + 'Z').toLocaleString() : 'Never'}</td><td>${u.active ? '🟢 Active' : 'Offline'}</td></tr>`).join('');
-  $('#items').innerHTML = products.map(p => `<p>${esc(p.name)}, ${rs(p.price)}, in ${esc(p.category)} <button onclick="removeItem(${p.id})">Remove</button></p>`).join('') || '<p>No items yet.</p>';
-  $('#orders').innerHTML = '<tr><th>Order</th><th>Customer</th><th>Items</th><th>Total</th><th>Status</th></tr>' + s.orders.map(o => `<tr><td>#${o.id}<br>${o.at} UTC</td><td>${esc(o.name)}<br>${esc(o.email)}<br>${esc(o.phone)}<br>${esc(o.address)}</td><td>${JSON.parse(o.items).map(i => `${esc(i.name)} × ${i.qty}`).join('<br>')}</td><td>${rs(o.total)}</td><td><select onchange="setStatus(${o.id},this.value)">${['Placed', 'Delivered', 'Cancelled'].map(x => `<option ${x === o.status ? 'selected' : ''}>${x}</option>`).join('')}</select></td></tr>`).join('');
+  $('#users').innerHTML = '<tr><th>Name</th><th>Email</th><th>Times logged in</th><th>Last login</th><th>Status</th></tr>' + s.users.map(u => `<tr><td>${esc(u.name)}</td><td>${esc(u.email)}</td><td>${u.logins}</td><td>${u.lastLogin ? new Date(u.lastLogin).toLocaleString() : 'Never'}</td><td>${u.active ? '🟢 Active' : 'Offline'}</td></tr>`).join('');
+  $('#items').innerHTML = products.map(p => `<p>${esc(p.name)}, ${rs(p.price)}, in ${esc(p.category)} <button onclick="removeItem('${p.id}')">Remove</button></p>`).join('') || '<p>No items yet.</p>';
+  $('#orders').innerHTML = '<tr><th>Order</th><th>Customer</th><th>Items</th><th>Total</th><th>Status</th></tr>' + s.orders.map(o => `<tr><td>#${o.id}<br>${new Date(o.at).toLocaleString()}</td><td>${esc(o.name)}<br>${esc(o.email)}<br>${esc(o.phone)}<br>${esc(o.address)}</td><td>${(o.items || []).map(i => `${esc(i.name)} × ${i.qty}`).join('<br>')}</td><td>${rs(o.total)}</td><td><select onchange="setStatus(${o.id},this.value)">${['Placed', 'Delivered', 'Cancelled'].map(x => `<option ${x === o.status ? 'selected' : ''}>${x}</option>`).join('')}</select></td></tr>`).join('');
 }
 async function removeItem(id) { await api('/api/admin/products/' + id, 'DELETE'); load(); }
 async function setStatus(id, status) { await api('/api/admin/orders/' + id, 'PATCH', { status }); load(); }
 async function send(e, url) {
-  e.preventDefault();
-  const form = e.target, data = fields(form), file = form.file.files[0];
-  delete data.file;
+  e.preventDefault(); const form = e.target, data = fields(form), file = form.file.files[0]; delete data.file;
   if (file) {
-    const r = await fetch('/api/admin/upload', { method: 'POST', headers: { 'Content-Type': file.type }, body: file });
-    if (!r.ok) return alert('Upload failed. Use a JPG, PNG or WebP under 5 MB.');
+    const r = await fetch('/api/admin/upload', { method: 'POST', headers: { 'Content-Type': file.type, ...authHeaders() }, body: file });
+    if (!r.ok) { const err = await r.json().catch(() => ({})); return alert(err.error || 'Upload failed.'); }
     data.image = (await r.json()).url;
   }
-  await api(url, 'POST', data);
-  form.reset(); alert('Saved.'); load();
+  await api(url, 'POST', data); form.reset(); alert('Saved.'); load();
 }
 $('#add').onsubmit = e => send(e, '/api/admin/products');
 $('#section').onsubmit = e => send(e, '/api/admin/sections');
-setInterval(load, 30000);
-load().catch(() => location.href = '/');
+setInterval(() => load().catch(console.error), 30000);
+load().catch(() => { alert('Admin access required. Please log in with the admin account.'); location.href = '/'; });
 </script>
